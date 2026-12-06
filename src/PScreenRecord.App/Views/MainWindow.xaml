@@ -1,0 +1,42 @@
+<Window x:Class="PScreenRecord.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:PScreenRecord.App"
+        mc:Ignorable="d"
+        Title="P-Screen Record"
+        Width="900"
+        Height="700"
+        MinWidth="700"
+        MinHeight="500"
+        WindowStartupLocation="CenterScreen">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="#1F2937" Padding="20">
+            <StackPanel Orientation="Vertical">
+                <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="Bold" Foreground="White"/>
+                <TextBlock Text="{Binding Subtitle}" FontSize="14" Foreground="#9CA3AF" Margin="0,4,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Navigation -->
+        <Border Grid.Row="0" Background="#1F2937" VerticalAlignment="Bottom">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,20,0">
+                <Button Content="Home" Command="{Binding NavHomeCommand}" Style="{StaticResource NavButtonStyle}" Margin="4,0"/>
+                <Button Content="Recordings" Command="{Binding NavRecordingsCommand}" Style="{StaticResource NavButtonStyle}" Margin="4,0"/>
+                <Button Content="Settings" Command="{Binding NavSettingsCommand}" Style="{StaticResource NavButtonStyle}" Margin="4,0"/>
+                <Button Content="About" Command="{Binding NavAboutCommand}" Style="{StaticResource NavButtonStyle}" Margin="4,0"/>
+                <Button Content="Floating Controls" Command="{Binding ShowFloatingCommand}" Style="{StaticResource NavButtonStyle}" Margin="4,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Content -->
+        <ContentControl Grid.Row="1" Content="{Binding CurrentView}" Margin="20"/>
+    </Grid>
+</Window>

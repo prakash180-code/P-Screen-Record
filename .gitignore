@@ -1,0 +1,16 @@
+# Build output
+**/bin/
+**/obj/
+publish/
+.vs/
+*.user
+*.suo
+
+# Large generated artifacts (not source)
+assets/ffmpeg/ffmpeg.exe
+installer/*.exe
+installer/*.zip
+
+# Local runtime output
+Recordings/
+*.log

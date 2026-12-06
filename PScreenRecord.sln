@@ -1,0 +1,64 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{4F2FBDC7-88CA-48D8-B06E-67BBD44418B2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PScreenRecord.App", "src\PScreenRecord.App\PScreenRecord.App.csproj", "{5E8E843C-D615-4139-9C9C-EE7C7DCAFF7D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PScreenRecord.Core", "src\PScreenRecord.Core\PScreenRecord.Core.csproj", "{8FB0FE0D-EB79-45CE-BF22-3F95D0387316}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PScreenRecord.Capture", "src\PScreenRecord.Capture\PScreenRecord.Capture.csproj", "{A1CEF907-49AB-4A49-8DCC-A242CD8F6000}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PScreenRecord.Encoding", "src\PScreenRecord.Encoding\PScreenRecord.Encoding.csproj", "{03478403-9E00-4006-B9FD-6BF33D895D9B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PScreenRecord.Infrastructure", "src\PScreenRecord.Infrastructure\PScreenRecord.Infrastructure.csproj", "{FA62C062-DE25-482D-860C-A6054B67E52C}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{26002071-B5F8-4398-80CF-01781FF5D263}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PScreenRecord.Tests", "tests\PScreenRecord.Tests\PScreenRecord.Tests.csproj", "{FD24CD43-9BD8-4241-9A7C-F936F94BE1A4}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{5E8E843C-D615-4139-9C9C-EE7C7DCAFF7D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5E8E843C-D615-4139-9C9C-EE7C7DCAFF7D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5E8E843C-D615-4139-9C9C-EE7C7DCAFF7D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5E8E843C-D615-4139-9C9C-EE7C7DCAFF7D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8FB0FE0D-EB79-45CE-BF22-3F95D0387316}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8FB0FE0D-EB79-45CE-BF22-3F95D0387316}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8FB0FE0D-EB79-45CE-BF22-3F95D0387316}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8FB0FE0D-EB79-45CE-BF22-3F95D0387316}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A1CEF907-49AB-4A49-8DCC-A242CD8F6000}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1CEF907-49AB-4A49-8DCC-A242CD8F6000}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1CEF907-49AB-4A49-8DCC-A242CD8F6000}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1CEF907-49AB-4A49-8DCC-A242CD8F6000}.Release|Any CPU.Build.0 = Release|Any CPU
+		{03478403-9E00-4006-B9FD-6BF33D895D9B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{03478403-9E00-4006-B9FD-6BF33D895D9B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{03478403-9E00-4006-B9FD-6BF33D895D9B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{03478403-9E00-4006-B9FD-6BF33D895D9B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FA62C062-DE25-482D-860C-A6054B67E52C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FA62C062-DE25-482D-860C-A6054B67E52C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FA62C062-DE25-482D-860C-A6054B67E52C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FA62C062-DE25-482D-860C-A6054B67E52C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FD24CD43-9BD8-4241-9A7C-F936F94BE1A4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FD24CD43-9BD8-4241-9A7C-F936F94BE1A4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FD24CD43-9BD8-4241-9A7C-F936F94BE1A4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FD24CD43-9BD8-4241-9A7C-F936F94BE1A4}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{5E8E843C-D615-4139-9C9C-EE7C7DCAFF7D} = {4F2FBDC7-88CA-48D8-B06E-67BBD44418B2}
+		{8FB0FE0D-EB79-45CE-BF22-3F95D0387316} = {4F2FBDC7-88CA-48D8-B06E-67BBD44418B2}
+		{A1CEF907-49AB-4A49-8DCC-A242CD8F6000} = {4F2FBDC7-88CA-48D8-B06E-67BBD44418B2}
+		{03478403-9E00-4006-B9FD-6BF33D895D9B} = {4F2FBDC7-88CA-48D8-B06E-67BBD44418B2}
+		{FA62C062-DE25-482D-860C-A6054B67E52C} = {4F2FBDC7-88CA-48D8-B06E-67BBD44418B2}
+		{FD24CD43-9BD8-4241-9A7C-F936F94BE1A4} = {26002071-B5F8-4398-80CF-01781FF5D263}
+	EndGlobalSection
+EndGlobal
