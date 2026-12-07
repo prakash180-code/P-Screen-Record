@@ -1,5 +1,27 @@
 # CHANGELOG - P-Screen Record
 
+## [1.0.1] - 2026-12-07
+
+### Audio quality and A/V sync fixes
+- Rewrote audio mixing: capture now forwards raw device bytes plus the true format
+  (PCM 8/16/24/32/64-bit or IEEE float, including `WAVE_FORMAT_EXTENSIBLE`).
+- Added `AudioSampleConverter`: decodes device formats once, converts mono to stereo,
+  and stream-resamples any rate to 48 kHz. Float bytes are no longer reinterpreted as
+  integer PCM (the cause of the loud static).
+- Mixer is now wall-clock driven (exact output sample count per elapsed time), sums
+  sources with independent gains, and applies a per-sample peak limiter. Removes the
+  old packet-cadence gating, drift, averaging attenuation and clipping.
+- Silent loopback packets are ignored instead of padding with the whole reusable buffer.
+- FFmpeg input is genuinely s16le 48 kHz stereo; AAC stays at 128 kbps.
+- Audio starts only after FFmpeg is ready and the recording clock is anchored after the
+  encoder starts, removing the fixed ~1.8-2.0 s audio head loss.
+- Stop now freezes a single stop instant, flushes video to it, and stops the mixer while
+  still Recording, so the audio tail is kept and video does not overrun audio.
+- Verified with converter/mixer probes, 60 s mic/system/both recordings, a 130 s drift
+  test, and a pause/resume test: zero clipped samples, zero audio packet gaps, skew
+  within ~0.16 s, no drift. Spectrograms show no periodic distortion. Manual listening
+  is still required.
+
 ## [1.0.0] - 2026-12-06
 
 ### Initial Release

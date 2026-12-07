@@ -71,48 +71,23 @@ public class SystemAudioCaptureService : ISystemAudioCaptureService, IDisposable
     private void OnDataAvailable(object? sender, WaveInEventArgs e)
     {
         if (!_isCapturing) return;
+        // Silent loopback packets arrive with zero bytes. They are intentionally ignored:
+        // the mixer fills silence from its own clock, so audio never starves or stretches.
+        if (_waveFormat == null || e.BytesRecorded <= 0) return;
 
         try
         {
-            // Loopback capture can deliver empty buffers when nothing is playing. Writing
-            // no samples leaves FFmpeg's audio input starved, so emit matching silence to
-            // keep the audio stream (and recording duration) alive.
-            var bufferBytes = e.Buffer.Length;
-            if (bufferBytes <= 0)
-                bufferBytes = Math.Max(4, (_waveFormat?.AverageBytesPerSecond ?? 192000) / 10);
+            var data = new byte[e.BytesRecorded];
+            Buffer.BlockCopy(e.Buffer, 0, data, 0, e.BytesRecorded);
 
-            byte[] data;
-            if (_waveFormat != null && _waveFormat.Encoding == WaveFormatEncoding.IeeeFloat)
-            {
-                int floatCount = e.BytesRecorded > 0
-                    ? e.BytesRecorded / 4
-                    : Math.Max(1, bufferBytes / 4);
-                var shorts = new short[floatCount];
-                for (int i = 0; i < floatCount; i++)
-                {
-                    if (i * 4 + 3 < e.BytesRecorded)
-                    {
-                        float f = BitConverter.ToSingle(e.Buffer, i * 4);
-                        f = Math.Clamp(f, -1f, 1f);
-                        shorts[i] = (short)(f * short.MaxValue);
-                    }
-                    // else: leave 0 => silence
-                }
-                data = new byte[shorts.Length * 2];
-                Buffer.BlockCopy(shorts, 0, data, 0, data.Length);
-            }
-            else
-            {
-                var length = e.BytesRecorded > 0 ? e.BytesRecorded : bufferBytes;
-                data = new byte[length];
-                if (e.BytesRecorded > 0) Array.Copy(e.Buffer, data, e.BytesRecorded);
-            }
-
+            AudioFormatInfo.Resolve(_waveFormat, out int rate, out int channels, out int bits, out bool isFloat);
             AudioCaptured?.Invoke(this, new AudioFrame
             {
                 Data = data,
-                SampleRate = _waveFormat?.SampleRate ?? 48000,
-                Channels = _waveFormat?.Channels ?? 2,
+                SampleRate = rate,
+                Channels = channels,
+                BitsPerSample = bits,
+                IsFloat = isFloat,
                 Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             });
         }

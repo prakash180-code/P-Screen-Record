@@ -33,6 +33,13 @@ public class RecordingConfiguration
     public AudioSource AudioSource { get; set; } = AudioSource.None;
     public bool CaptureMouseCursor { get; set; } = true;
     public string MicrophoneDeviceId { get; set; } = string.Empty;
+
+    /// <summary>Mixer level applied to microphone samples before mixing (1.0 = unchanged).</summary>
+    public float MicrophoneGain { get; set; } = 1f;
+
+    /// <summary>Mixer level applied to system/loopback samples before mixing (1.0 = unchanged).</summary>
+    public float SystemAudioGain { get; set; } = 1f;
+
     public string OutputPath { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
 
@@ -52,6 +59,13 @@ public class AudioFrame
     public byte[] Data { get; set; } = Array.Empty<byte>();
     public int SampleRate { get; set; }
     public int Channels { get; set; }
+
+    /// <summary>Bits per sample in <see cref="Data"/> (8, 16, 24, 32 or 64).</summary>
+    public int BitsPerSample { get; set; } = 16;
+
+    /// <summary>True when <see cref="Data"/> contains IEEE floating point samples.</summary>
+    public bool IsFloat { get; set; }
+
     public long Timestamp { get; set; }
 }
 

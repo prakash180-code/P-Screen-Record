@@ -20,6 +20,7 @@ public class FFmpegService : IFFmpegService, IDisposable
     private readonly object _aqLock = new();
     private volatile bool _isEncoding;
     private volatile bool _stopping;
+    private bool _hasAudio;
     private string _outputPath = string.Empty;
     private string _finalOutputPath = string.Empty;
     private RecordingConfiguration _config = new();
@@ -62,7 +63,9 @@ public class FFmpegService : IFFmpegService, IDisposable
 
     public async Task SendAudioFrameAsync(AudioFrame frame)
     {
-        if (!_isEncoding) return;
+        // Without an audio mapping there is no consumer for these packets; queueing them
+        // would grow without bound for the whole recording.
+        if (!_isEncoding || !_hasAudio) return;
         lock (_aqLock) { _audioQueue.Enqueue(frame.Data); }
         await Task.CompletedTask;
     }
@@ -179,6 +182,7 @@ public class FFmpegService : IFFmpegService, IDisposable
         var audioPipeName = "PSR_Audio_" + Guid.NewGuid().ToString("N");
         _videoPipe = new NamedPipeServerStream(videoPipeName, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         var hasAudio = _config.AudioSource != AudioSource.None;
+        _hasAudio = hasAudio;
         if (hasAudio)
             _audioPipe = new NamedPipeServerStream(audioPipeName, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
 

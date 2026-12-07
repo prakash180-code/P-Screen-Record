@@ -3,7 +3,7 @@
 ; installs a proper uninstaller. The app intentionally stays on the E: drive.
 
 #define MyAppName "P-Screen Record"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "P-Screen Record"
 #define MyAppExeName "PScreenRecord.App.exe"
 #define InstallRoot "E:\P-Screen Record"

@@ -41,6 +41,12 @@ public interface IAudioMixerService : IDisposable
     void AddSystemAudio(AudioFrame frame);
     Task StartAsync(CancellationToken cancellationToken);
     Task StopAsync();
+
+    /// <summary>Stops/resumes the mixer clock. Paused time is excluded from the output.</summary>
+    void SetPaused(bool paused);
+
+    /// <summary>Independent per-source levels applied before mixing.</summary>
+    void SetGains(float microphoneGain, float systemGain);
 }
 
 public interface IFFmpegService : IDisposable

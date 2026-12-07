@@ -22,6 +22,9 @@ public class RecordingPipeline : IRecordingPipeline, IDisposable
     private string _lastOutputPath = string.Empty;
     private int _frameRate = 15;
     private long _framesSent;
+    private bool _hasAudio;
+    private bool _stopping;
+    private VideoFrame? _lastVideoFrame;
 
     public event EventHandler<RecordingState>? StateChanged;
     public event EventHandler<TimeSpan>? DurationChanged;
@@ -88,50 +91,82 @@ public class RecordingPipeline : IRecordingPipeline, IDisposable
         _lastOutputPath = config.OutputPath;
         _frameRate = Math.Max(1, config.FrameRate);
         _framesSent = 0;
+        _hasAudio = config.AudioSource != AudioSource.None;
+        _stopping = false;
         Duration = TimeSpan.Zero;
-        State = RecordingState.Recording;
-        _startTime = DateTime.UtcNow;
-        _pausedDuration = TimeSpan.Zero;
         _paused = false;
+        _pausedDuration = TimeSpan.Zero;
 
-        await _screenCapture.InitializeAsync(config);
-        await _screenCapture.StartCaptureAsync(cancellationToken);
-
-        if (config.AudioSource == AudioSource.Microphone || config.AudioSource == AudioSource.Both)
+        try
         {
-            var micDevice = new AudioDeviceInfo { Id = config.MicrophoneDeviceId, Name = "Microphone" };
-            await _microphoneCapture.InitializeAsync(micDevice, cancellationToken);
-            await _microphoneCapture.StartCaptureAsync(cancellationToken);
-        }
+            // Warm the capture devices up before the clock starts. Starting WASAPI takes
+            // hundreds of milliseconds; doing it here means the first captured frame and
+            // the first audio sample are already live when the recording timeline begins.
+            // Frames produced during warm-up are ignored because State is not Recording yet,
+            // and the mixer starts with empty buffers.
+            await _screenCapture.InitializeAsync(config);
+            await _screenCapture.StartCaptureAsync(cancellationToken);
 
-        if (config.AudioSource == AudioSource.SystemAudio || config.AudioSource == AudioSource.Both)
-        {
-            await _systemAudioCapture.InitializeAsync(cancellationToken);
-            await _systemAudioCapture.StartCaptureAsync(cancellationToken);
-        }
-
-        await _audioMixer.StartAsync(cancellationToken);
-        await _ffmpeg.InitializeAsync(config.OutputPath, config);
-        await _ffmpeg.StartEncodingAsync();
-
-        _ = Task.Run(async () =>
-        {
-            try
+            if (config.AudioSource == AudioSource.Microphone || config.AudioSource == AudioSource.Both)
             {
-                while (State != RecordingState.Idle && State != RecordingState.Stopped && !cancellationToken.IsCancellationRequested)
-                {
-                    await Task.Delay(250, cancellationToken);
-                    UpdateDuration();
-                }
+                var micDevice = new AudioDeviceInfo { Id = config.MicrophoneDeviceId, Name = "Microphone" };
+                await _microphoneCapture.InitializeAsync(micDevice, cancellationToken);
+                await _microphoneCapture.StartCaptureAsync(cancellationToken);
             }
-            catch (OperationCanceledException) { }
-            catch (ObjectDisposedException) { }
-        }, cancellationToken);
+
+            if (config.AudioSource == AudioSource.SystemAudio || config.AudioSource == AudioSource.Both)
+            {
+                await _systemAudioCapture.InitializeAsync(cancellationToken);
+                await _systemAudioCapture.StartCaptureAsync(cancellationToken);
+            }
+
+            // Start the encoder before the clock is anchored, so no audio is dropped while
+            // FFmpeg spins up (that was the cause of the fixed ~2 s A/V offset).
+            await _ffmpeg.InitializeAsync(config.OutputPath, config);
+            await _ffmpeg.StartEncodingAsync();
+
+            // One clock for video pacing and audio generation.
+            _startTime = DateTime.UtcNow;
+
+            if (_hasAudio)
+            {
+                _audioMixer.SetGains(config.MicrophoneGain, config.SystemAudioGain);
+                await _audioMixer.StartAsync(cancellationToken);
+            }
+
+            State = RecordingState.Recording;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    while (State != RecordingState.Idle && State != RecordingState.Stopped && !cancellationToken.IsCancellationRequested)
+                    {
+                        await Task.Delay(250, cancellationToken);
+                        UpdateDuration();
+                    }
+                }
+                catch (OperationCanceledException) { }
+                catch (ObjectDisposedException) { }
+            }, cancellationToken);
+        }
+        catch
+        {
+            // Never leave capture devices or FFmpeg running after a failed start.
+            try { await _screenCapture.StopCaptureAsync(); } catch { }
+            try { await _microphoneCapture.StopCaptureAsync(); } catch { }
+            try { await _systemAudioCapture.StopCaptureAsync(); } catch { }
+            try { await _audioMixer.StopAsync(); } catch { }
+            try { await _ffmpeg.StopAsync(); } catch { }
+            State = RecordingState.Idle;
+            throw;
+        }
     }
 
     public Task PauseRecordingAsync()
     {
         if (State != RecordingState.Recording || _paused) return Task.CompletedTask;
+        if (_hasAudio) _audioMixer.SetPaused(true);
         _paused = true;
         _pauseTime = DateTime.UtcNow;
         State = RecordingState.Paused;
@@ -143,6 +178,7 @@ public class RecordingPipeline : IRecordingPipeline, IDisposable
         if (State != RecordingState.Paused || !_paused) return Task.CompletedTask;
         _paused = false;
         _pausedDuration += DateTime.UtcNow - _pauseTime;
+        if (_hasAudio) _audioMixer.SetPaused(false);
         State = RecordingState.Recording;
         return Task.CompletedTask;
     }
@@ -153,14 +189,28 @@ public class RecordingPipeline : IRecordingPipeline, IDisposable
 
         try
         {
+            // Freeze the stop instant first. Everything below must end the recording at this
+            // exact point: late capture callbacks and the time spent tearing down the mixer
+            // must not extend the video past the audio.
+            _stopping = true;
+            var stopElapsed = _paused
+                ? _pauseTime - _startTime - _pausedDuration
+                : DateTime.UtcNow - _startTime - _pausedDuration;
+
+            await FlushVideoToStopAsync(stopElapsed);
+
+            // Stop the mixer while the state is still Recording, so its final blocks reach
+            // the encoder instead of being discarded by the state guard.
+            if (_hasAudio) await _audioMixer.StopAsync();
+
+            if (stopElapsed > TimeSpan.Zero) Duration = stopElapsed;
             State = RecordingState.Stopped;
+
             await _screenCapture.StopCaptureAsync();
             await _microphoneCapture.StopCaptureAsync();
             await _systemAudioCapture.StopCaptureAsync();
-            await _audioMixer.StopAsync();
             await _ffmpeg.FinalizeAsync(cancellationToken);
 
-            UpdateDuration();
             State = RecordingState.Idle;
             RecordingCompleted?.Invoke(this, _lastOutputPath);
         }
@@ -171,9 +221,25 @@ public class RecordingPipeline : IRecordingPipeline, IDisposable
         }
     }
 
+    private async Task FlushVideoToStopAsync(TimeSpan elapsed)
+    {
+        var frame = _lastVideoFrame;
+        if (frame == null) return;
+        if (elapsed <= TimeSpan.Zero) return;
+
+        long target = (long)(elapsed.TotalMilliseconds * _frameRate / 1000.0);
+        while (_framesSent < target)
+        {
+            await _ffmpeg.SendVideoFrameAsync(frame);
+            _framesSent++;
+        }
+    }
+
     private void OnVideoFrame(object? sender, VideoFrame frame)
     {
-        if (State != RecordingState.Recording || _paused) return;
+        if (State != RecordingState.Recording || _paused || _stopping) return;
+
+        _lastVideoFrame = frame;
 
         // Keep the video stream aligned to wall-clock time. If screen capture is slower
         // than the configured FPS, repeat the newest frame for the missed slots; if it is

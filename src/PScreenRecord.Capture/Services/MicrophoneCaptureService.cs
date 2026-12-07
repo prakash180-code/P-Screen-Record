@@ -49,9 +49,10 @@ public class MicrophoneCaptureService : IMicrophoneCaptureService, IDisposable
             try
             {
                 using var enumerator = new MMDeviceEnumerator();
-                var device = string.IsNullOrEmpty(_device.Id)
+                var device = string.IsNullOrEmpty(_device.Id) || _device.Id == "default"
                     ? enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Multimedia)
-                    : enumerator.GetDevice(_device.Id);
+                    : TryGetDevice(enumerator, _device.Id)
+                      ?? enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Multimedia);
 
                 _capture = new WasapiCapture(device);
                 _waveFormat = _capture.WaveFormat;
@@ -90,36 +91,23 @@ public class MicrophoneCaptureService : IMicrophoneCaptureService, IDisposable
     private void OnDataAvailable(object? sender, WaveInEventArgs e)
     {
         if (!_isCapturing) return;
+        if (_waveFormat == null || e.BytesRecorded <= 0) return;
 
         try
         {
-            byte[] data;
-            int sampleRate = _waveFormat?.SampleRate ?? 48000;
-            int channels = _waveFormat?.Channels ?? 2;
-            if (_waveFormat != null && _waveFormat.Encoding == WaveFormatEncoding.IeeeFloat)
-            {
-                int floatCount = e.BytesRecorded / 4;
-                var shorts = new short[floatCount];
-                for (int i = 0; i < floatCount; i++)
-                {
-                    float f = BitConverter.ToSingle(e.Buffer, i * 4);
-                    f = Math.Clamp(f, -1f, 1f);
-                    shorts[i] = (short)(f * short.MaxValue);
-                }
-                data = new byte[shorts.Length * 2];
-                Buffer.BlockCopy(shorts, 0, data, 0, data.Length);
-            }
-            else
-            {
-                data = new byte[e.BytesRecorded];
-                Array.Copy(e.Buffer, data, e.BytesRecorded);
-            }
+            // Pass the captured bytes through untouched together with their real format.
+            // Conversion (float -> PCM, mono -> stereo, resampling) happens once, in the mixer.
+            var data = new byte[e.BytesRecorded];
+            Buffer.BlockCopy(e.Buffer, 0, data, 0, e.BytesRecorded);
 
+            AudioFormatInfo.Resolve(_waveFormat, out int rate, out int channels, out int bits, out bool isFloat);
             AudioCaptured?.Invoke(this, new AudioFrame
             {
                 Data = data,
-                SampleRate = _waveFormat?.SampleRate ?? 48000,
-                Channels = _waveFormat?.Channels ?? 2,
+                SampleRate = rate,
+                Channels = channels,
+                BitsPerSample = bits,
+                IsFloat = isFloat,
                 Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             });
         }
@@ -135,6 +123,12 @@ public class MicrophoneCaptureService : IMicrophoneCaptureService, IDisposable
         {
             ErrorOccurred?.Invoke(this, e.Exception);
         }
+    }
+
+    private static MMDevice? TryGetDevice(MMDeviceEnumerator enumerator, string id)
+    {
+        try { return enumerator.GetDevice(id); }
+        catch { return null; }
     }
 
     public void Dispose()

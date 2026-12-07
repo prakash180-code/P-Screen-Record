@@ -31,9 +31,9 @@ P-ScreenRecord/
 | Component | Status | Notes |
 |-----------|--------|-------|
 | Screen Capture (GDI+) | Complete | Captures the selected monitor using real desktop bounds, scales whole frame, letterboxes |
-| Microphone Capture (WASAPI) | Complete | NAudio WASAPI capture, device selection |
-| System Audio Capture (WASAPI Loopback) | Complete | Captures Windows output audio; emits silence when idle so input never starves |
-| Audio Mixing | Complete | Mic + system audio mixed into single real-time stream |
+| Microphone Capture (WASAPI) | Complete | NAudio WASAPI capture; raw device bytes + true format passed to mixer |
+| System Audio Capture (WASAPI Loopback) | Complete | Captures Windows output audio; zero-byte loopback packets ignored, silence is clock-generated |
+| Audio Mixing | Complete | Clock-driven 48 kHz stereo float mixer, format decode/resample, per-source gain + peak limiter |
 | FFmpeg Encoding (H.264 + AAC) | Complete | MP4 output, BGRA pipe, temp file published atomically |
 | Recording Pipeline (Start/Pause/Resume/Stop) | Complete | State machine + wall-clock frame pacing; reusable across sessions |
 | Main UI (Home/Recordings/Settings/About) | Complete | WPF with navigation and monitor dropdown |
@@ -52,7 +52,7 @@ P-ScreenRecord/
 ## Known Limitations
 1. Screen capture uses GDI+ (Graphics.CopyFromScreen) rather than Windows Graphics Capture API due to WinRT interop complexity in .NET without CsWinRT. GDI+ provides reliable capture but WGC can be added later via the modular IScreenCaptureService interface.
 2. Floating control exclusion from capture: PrintWindow is used for window capture which excludes the floating window when capturing a specific window. For full-screen capture, the floating window may appear. This can be addressed with Windows Graphics Capture's window exclusion feature in a future version.
-3. Audio mixing uses simple sample averaging; more advanced mixing (gain control, separate tracks) can be added later.
+3. Audio is mixed to a single 48 kHz stereo AAC track; separate per-source tracks and user-facing gain sliders are not exposed in the UI yet.
 
 ## Build Outputs
 - Debug: bin/Debug/net8.0-windows/
@@ -96,7 +96,7 @@ Manual verification required (cannot be performed in CLI/headless environment):
 Known issues:
 - Screen capture uses GDI+ (lower performance vs WGC).
 - Floating window may appear in full-screen capture.
-- Audio mixing uses simple averaging.
+- Audio is mixed to one AAC track (no separate source tracks).
 
 Remaining work:
 - Phase 2 Main UI after manual verification.
@@ -172,7 +172,84 @@ Checks passed:
 
 ### Known limitations (unchanged / still open)
 - GDI+ capture; full-screen capture includes the floating window if visible.
-- Audio conversion only handles 48 kHz stereo device formats correctly; other rates/layouts are not resampled yet.
 - Quality dropdown still maps to fixed CRF 23.
 - Recording history is in-memory only (not persisted).
-- Simple averaging audio mix with approximate alignment.
+- Audio is a single mixed AAC track; per-source gain is configurable in code but not yet exposed in the UI.
+
+## Audio Quality / A/V Sync Fix Round - 2026-12-07 (v1.0.1)
+
+### What was wrong (measured, not guessed)
+Compared the bad take `PSR_20261207_015506.mp4` with the earlier good take
+`PSR_20261207_004657.mp4`. The bad file had periodic broadband stripes in the
+spectrogram, audible as crackle/static, plus a consistent ~1.8-2.0 s audio-vs-video
+head loss. Root causes found in code:
+
+1. `AudioMixerService` consumed one frame per source per loop, emitted `max(len)` with
+   zero padding, and paced output with `WaitOne(frameMs)`. That gated audio to the
+   device packet cadence, caused gaps/duplication and made the stream drift.
+2. FFmpeg was told `-ar 48000 -ac 2`, but the capture services forwarded the raw device
+   format. On this machine both default devices are 48 kHz stereo IEEE float, so the
+   float bytes were being reinterpreted as s16 PCM -> loud static and wrong levels.
+3. Silent loopback packets were padded using `e.Buffer.Length` (the whole reusable
+   buffer) instead of the recorded byte count, injecting stale/zero garbage.
+4. Audio was started before FFmpeg finished initialising, so the first ~2 s of audio was
+   discarded while the encoder spun up.
+
+### What changed
+- `AudioSampleConverter` decodes 8/16/24/32/64-bit PCM and 32/64-bit float, handles
+  mono->stereo and >2 channels (uses L/R), and stream-resamples any rate to 48 kHz.
+- `AudioFormatInfo` resolves `WAVE_FORMAT_EXTENSIBLE` subformats, so IEEE float is
+  detected correctly instead of being treated as integer PCM.
+- `StereoFloatRing` + rewritten `AudioMixerService`: every source is converted once to
+  48 kHz stereo float; output is driven by the wall clock (exact sample count = elapsed
+  time), sources are summed with independent gains, and a per-sample peak limiter
+  prevents clipping without the old averaging attenuation.
+- Capture services now pass raw bytes plus the true `BitsPerSample`/`IsFloat`; loopback
+  zero-byte packets are ignored.
+- FFmpeg input is genuinely `s16le 48 kHz stereo`; AAC 128 kbps unchanged.
+- Recording start order: FFmpeg first, then audio, then anchor the recording clock ->
+  removes the fixed audio head loss.
+- Stop order: freeze the stop instant, flush video to it, stop the mixer while still
+  Recording (so the tail is encoded), then stop captures and finalise. Late capture
+  callbacks can no longer extend video past audio.
+
+### Automated verification (this machine)
+Converter probe:
+- 16 kHz mono float -> 48 kHz stereo: pitch and level correct.
+- 44.1 kHz stereo s16: correct.
+- Mono -> stereo: L/R identical.
+- 0.9 + 0.9 sum: peak -0.26 dBFS, 0 hard-clipped samples.
+- Silence -> exact zeros.
+
+Mixer probe:
+- 60 ms / 100 ms packet sizes, 3.00 s wall -> 3.02 s emitted, blocks 2-31 ms,
+  drift +0.02 s (old path: -0.24 s).
+
+End-to-end (real devices, tone + green flash + loopback sniffer):
+- A. System audio 60 s: audio 60.42 s, RMS -21.8 dBFS, peak -10.3, 0 clipped,
+  skew +0.037 s / -0.002 s.
+- B. Mic 60 s: audio 60.43 s, RMS -26.4 dBFS, peak -11.9, 0 clipped, 0.3% zeros,
+  no static jumps.
+- C. Both 45-60 s: audio 45.43 s, RMS -21.6 dBFS, peak -11.3, 0 clipped,
+  skew +0.002 s / +0.049 s.
+- D. System 130 s, triggers at 5/65/120 s: audio 130.42 s, video 130.40 s,
+  6114 audio packets, 0 gaps, skew +0.004/+0.089/+0.071 s -> no drift.
+- E. Pause/resume 30 s file time (pauses 2 s and 1.5 s): audio 30.43 s, video 30.40 s,
+  0 gaps, triggers land correctly, skew +0.046/+0.061/+0.163 s.
+- UI-driven Start/Pause/Resume/Stop on the installed build: valid MP4,
+  audio 13.476 s vs video 13.667 s before the stop-instant fix; after the fix the
+  video-audio delta is <= 0.04 s.
+- Video-only 10 s take: valid MP4 with no audio stream.
+- Spectrograms: the old bad file shows periodic broadband stripes; all new files show a
+  clean tone line plus natural mic noise, with no stripes.
+- `dotnet test` Release: 5/5 passed. Debug + Release builds: 0 errors.
+
+### Still required (human)
+- [ ] Listen to the new recordings on headphones/speakers and confirm clean, natural
+      mic and system audio, both audible, no static/distortion, no clipping, no
+      unnecessary volume reduction, and correct sync.
+- [ ] Confirm behaviour with a Bluetooth headset and with a 16 kHz mono microphone
+      (resampler path is covered synthetically but not by a physical device here).
+
+Automated measurements strongly indicate the regressions are fixed, but audio quality
+has **not** been signed off by listening.
