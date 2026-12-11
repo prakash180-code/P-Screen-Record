@@ -1,5 +1,18 @@
 # CHANGELOG - P-Screen Record
 
+## [1.0.2] - 2026-12-12
+
+### Recording UX
+- Floating controls now open on a monitor that is **not** being recorded. With two
+  displays the window goes to the other display; with more it picks the non-recorded
+  display nearest the captured one. If the window is already open on the recorded
+  display when a take starts, it is moved to the other display.
+- Window placement uses native Win32 coordinates (`GetMonitorInfo` /
+  `SetWindowPos`) so it is correct on mixed-DPI multi-monitor setups.
+- Removed the automatic "open output folder after stop" behaviour and its setting.
+- Added an **Open Folder** button on the Home storage card to open the configured
+  recording folder on demand.
+
 ## [1.0.1] - 2026-12-07
 
 ### Audio quality and A/V sync fixes

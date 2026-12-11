@@ -19,7 +19,6 @@ public class SettingsViewModel : ViewModelBase
     private bool _systemAudioEnabled = true;
     private bool _startMinimized;
     private bool _floatingAlwaysOnTop = true;
-    private bool _autoOpenFolder = true;
     private string _defaultMicDevice = string.Empty;
 
     public string DefaultLocation
@@ -70,12 +69,6 @@ public class SettingsViewModel : ViewModelBase
         set => SetProperty(ref _floatingAlwaysOnTop, value);
     }
 
-    public bool AutoOpenFolder
-    {
-        get => _autoOpenFolder;
-        set => SetProperty(ref _autoOpenFolder, value);
-    }
-
     public string DefaultMicDevice
     {
         get => _defaultMicDevice;
@@ -104,7 +97,6 @@ public class SettingsViewModel : ViewModelBase
         SystemAudioEnabled = s.SystemAudioEnabled;
         StartMinimized = s.StartMinimized;
         FloatingAlwaysOnTop = s.FloatingControlAlwaysOnTop;
-        AutoOpenFolder = s.AutoOpenFolder;
         DefaultMicDevice = s.DefaultMicrophoneDeviceId;
     }
 
@@ -119,7 +111,6 @@ public class SettingsViewModel : ViewModelBase
         s.SystemAudioEnabled = SystemAudioEnabled;
         s.StartMinimized = StartMinimized;
         s.FloatingControlAlwaysOnTop = FloatingAlwaysOnTop;
-        s.AutoOpenFolder = AutoOpenFolder;
         s.DefaultMicrophoneDeviceId = DefaultMicDevice;
         await _settings.SaveAsync();
     }

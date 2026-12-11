@@ -17,8 +17,6 @@ public class AppSettings
     public bool SystemAudioEnabled { get; set; } = true;
     public bool StartMinimized { get; set; } = false;
     public bool FloatingControlAlwaysOnTop { get; set; } = true;
-    public bool AutoOpenFolder { get; set; } = true;
-    public bool AutoOpenFolderAfterStop { get; set; } = true;
 }
 
 public interface ISettingsService

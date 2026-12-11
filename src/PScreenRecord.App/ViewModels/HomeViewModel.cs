@@ -20,7 +20,6 @@ public class HomeViewModel : ViewModelBase
     private readonly IRecordingHistoryService _history;
     private readonly IDeviceEnumerator _devices;
     private CancellationTokenSource? _cts;
-    private string _lastOutputPath = string.Empty;
     private bool _isStarting;
 
     private string _statusText = "Ready";
@@ -135,6 +134,7 @@ public class HomeViewModel : ViewModelBase
     public ICommand ResumeCommand { get; }
     public ICommand StopCommand { get; }
     public ICommand BrowseFolderCommand { get; }
+    public ICommand OpenOutputFolderCommand { get; }
     public ICommand ShowFloatingControlsCommand { get; }
 
     public HomeViewModel(MainViewModel main)
@@ -155,6 +155,7 @@ public class HomeViewModel : ViewModelBase
         ResumeCommand = new RelayCommand(_ => _ = ResumeRecordingAsync(), _ => IsPaused);
         StopCommand = new RelayCommand(_ => _ = StopRecordingAsync(), _ => IsRecording);
         BrowseFolderCommand = new RelayCommand(_ => BrowseFolder());
+        OpenOutputFolderCommand = new RelayCommand(_ => OpenOutputFolder());
         ShowFloatingControlsCommand = new RelayCommand(_ => _main.ShowFloatingControls());
 
         _ = InitializeAsync();
@@ -218,7 +219,6 @@ public class HomeViewModel : ViewModelBase
 
             var outputPath = GetOutputFilePath();
             reservedPath = outputPath;
-            _lastOutputPath = outputPath;
 
             // Check disk space (need at least 100 MB free)
             try
@@ -268,6 +268,10 @@ public class HomeViewModel : ViewModelBase
 
             Directory.CreateDirectory(Path.GetDirectoryName(config.OutputPath)!);
 
+            // Remember which monitor is being captured so the floating controls can be
+            // placed on a different display.
+            _main.RecordingDisplay = selectedDisplay;
+
             await _pipeline.StartRecordingAsync(config, cts.Token);
             reservedPath = null; // ownership transferred to the encoder
 
@@ -280,6 +284,7 @@ public class HomeViewModel : ViewModelBase
         catch (Exception ex)
         {
             if (reservedPath != null) TryDeleteFile(reservedPath);
+            _main.RecordingDisplay = null;
             _cts?.Dispose();
             _cts = null;
             StatusText = $"Error: {ex.Message}";
@@ -311,7 +316,6 @@ public class HomeViewModel : ViewModelBase
 
     public async Task StopRecordingAsync()
     {
-        var lastPath = _lastOutputPath;
         try
         {
             if (_cts != null)
@@ -335,19 +339,9 @@ public class HomeViewModel : ViewModelBase
         StatusText = "Ready";
         TimerText = "00:00:00";
         FileNameText = string.Empty;
+        _main.RecordingDisplay = null;
         _main.UpdateRecordingStatus(false, StatusText, TimerText, FileNameText);
         CommandManager.InvalidateRequerySuggested();
-
-        if (_settings.Settings.AutoOpenFolder && !string.IsNullOrEmpty(lastPath))
-        {
-            try
-            {
-                var folder = Path.GetDirectoryName(lastPath);
-                if (!string.IsNullOrEmpty(folder))
-                    Process.Start("explorer.exe", folder);
-            }
-            catch { }
-        }
     }
 
     private static void TryDeleteFile(string path)
@@ -380,6 +374,26 @@ public class HomeViewModel : ViewModelBase
         _settings.Settings.DefaultRecordingLocation = dialog.FolderName;
         _ = _settings.SaveAsync();
     }
+
+    /// <summary>Opens the configured recording folder in Explorer on demand.</summary>
+    private void OpenOutputFolder()
+    {
+        try
+        {
+            var folder = ResolveOutputFolder();
+            Directory.CreateDirectory(folder);
+            Process.Start("explorer.exe", $"\"{folder}\"");
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Error: {ex.Message}";
+        }
+    }
+
+    private string ResolveOutputFolder() =>
+        string.IsNullOrWhiteSpace(OutputFolder)
+            ? AppPaths.RecordingYearFolder(DateTime.Now.Year)
+            : OutputFolder;
 
     private void OnStateChanged(object? sender, RecordingState state)
     {
@@ -455,9 +469,7 @@ public class HomeViewModel : ViewModelBase
 
     private string GetOutputFilePath()
     {
-        var folder = string.IsNullOrWhiteSpace(OutputFolder)
-            ? AppPaths.RecordingYearFolder(DateTime.Now.Year)
-            : OutputFolder;
+        var folder = ResolveOutputFolder();
 
         // Reserve a collision-safe name now. A new file is created atomically, so a
         // repeated start in the same second gets PSR_..._001.mp4, _002.mp4, ...

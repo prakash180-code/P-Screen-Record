@@ -1,7 +1,9 @@
 namespace PScreenRecord.App.ViewModels;
 
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using PScreenRecord.Core.Interfaces;
 using PScreenRecord.Core.Models;
 using PScreenRecord.App.Views;
@@ -20,6 +22,12 @@ public class MainViewModel : ViewModelBase
     private FloatingControlView? _floatingWindow;
     private bool _floatingDismissed;
     private bool _closingFloatingProgrammatically;
+
+    /// <summary>
+    /// Display currently being captured. Used to place the floating controls on a different
+    /// monitor so they never end up inside the recording.
+    /// </summary>
+    public DisplayInfo? RecordingDisplay { get; set; }
 
     public ViewModelBase CurrentView
     {
@@ -116,6 +124,112 @@ public class MainViewModel : ViewModelBase
         window.Closed += OnFloatingClosed;
         _floatingWindow = window;
         window.Show();
+        PositionFloatingControls(window);
+    }
+
+    /// <summary>
+    /// Places the floating window at the top-right of a monitor that is not being recorded.
+    /// With two displays this is simply the other display; with more it picks the nearest
+    /// display to the one being captured.
+    /// </summary>
+    private void PositionFloatingControls(FloatingControlView? window = null)
+    {
+        window ??= _floatingWindow;
+        if (window == null) return;
+
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero) return;
+        if (!GetWindowRect(handle, out var windowRect)) return;
+
+        var display = ChooseFloatingDisplay();
+        var area = GetWorkArea(display);
+        var width = windowRect.Right - windowRect.Left;
+        var height = windowRect.Bottom - windowRect.Top;
+
+        var left = area.Right - width - FloatingMargin;
+        var top = area.Top + FloatingMargin;
+
+        // Keep the whole window inside the work area even on very small displays.
+        left = Math.Max(area.Left + FloatingMargin, Math.Min(left, area.Right - width - FloatingMargin));
+        top = Math.Max(area.Top + FloatingMargin, Math.Min(top, area.Bottom - height - FloatingMargin));
+
+        SetWindowPos(handle, IntPtr.Zero, left, top, 0, 0,
+            SwpNoSize | SwpNoZOrder | SwpNoActivate);
+    }
+
+    private DisplayInfo? ChooseFloatingDisplay()
+    {
+        List<DisplayInfo> displays;
+        try
+        {
+            displays = App.Services.GetRequiredService<IDeviceEnumerator>().GetDisplays().ToList();
+        }
+        catch
+        {
+            return null;
+        }
+
+        if (displays.Count == 0) return null;
+
+        var recordedName = RecordingDisplay?.DeviceName;
+        if (string.IsNullOrWhiteSpace(recordedName))
+            return displays.FirstOrDefault(d => d.IsPrimary) ?? displays[0];
+
+        var recorded = displays.FirstOrDefault(d =>
+            string.Equals(d.DeviceName, recordedName, StringComparison.OrdinalIgnoreCase)) ?? RecordingDisplay;
+
+        var otherDisplays = displays
+            .Where(d => !string.Equals(d.DeviceName, recordedName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (otherDisplays.Count == 0) return recorded;
+        if (otherDisplays.Count == 1 || recorded == null) return otherDisplays[0];
+
+        var recordedCenterX = recorded.Left + recorded.Width / 2.0;
+        var recordedCenterY = recorded.Top + recorded.Height / 2.0;
+        return otherDisplays.OrderBy(d =>
+        {
+            var dx = d.Left + d.Width / 2.0 - recordedCenterX;
+            var dy = d.Top + d.Height / 2.0 - recordedCenterY;
+            return dx * dx + dy * dy;
+        }).First();
+    }
+
+    private static NativeRect GetWorkArea(DisplayInfo? display)
+    {
+        var point = display == null
+            ? new NativePoint { X = 0, Y = 0 }
+            : new NativePoint
+            {
+                X = display.Left + display.Width / 2,
+                Y = display.Top + display.Height / 2
+            };
+        var monitor = MonitorFromPoint(point, display == null ? MonitorDefaultToPrimary : MonitorDefaultToNearest);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info))
+            return info.Work;
+
+        if (display == null)
+            return new NativeRect { Left = 0, Top = 0, Right = 1920, Bottom = 1080 };
+
+        return new NativeRect
+        {
+            Left = display.Left,
+            Top = display.Top,
+            Right = display.Left + display.Width,
+            Bottom = display.Top + display.Height
+        };
+    }
+
+    private static bool IsWindowOnDisplay(Window window, DisplayInfo display)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero || !GetWindowRect(handle, out var rect)) return false;
+
+        var centerX = (rect.Left + rect.Right) / 2.0;
+        var centerY = (rect.Top + rect.Bottom) / 2.0;
+        return centerX >= display.Left && centerX <= display.Left + display.Width &&
+               centerY >= display.Top && centerY <= display.Top + display.Height;
     }
 
     private void OnFloatingClosed(object? sender, EventArgs e)
@@ -155,16 +269,74 @@ public class MainViewModel : ViewModelBase
         if (recording)
         {
             if (!wasRecording)
+            {
                 _floatingDismissed = false; // a new take may show the window again
 
-            if (_floatingWindow == null && !_floatingDismissed)
+                if (_floatingWindow == null)
+                {
+                    ShowFloatingControls();
+                }
+                else if (RecordingDisplay != null && IsWindowOnDisplay(_floatingWindow, RecordingDisplay))
+                {
+                    // The window is open but sits on the monitor being recorded. Move it to
+                    // the other display instead of leaving it in the captured frame.
+                    PositionFloatingControls();
+                }
+            }
+            else if (_floatingWindow == null && !_floatingDismissed)
+            {
                 ShowFloatingControls();
+            }
         }
         else
         {
             CloseFloatingControls();
         }
     }
+
+    private const int FloatingMargin = 16;
+    private const uint MonitorDefaultToPrimary = 1;
+    private const uint MonitorDefaultToNearest = 2;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public NativeRect Monitor;
+        public NativeRect Work;
+        public uint Flags;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
 }
 
 public class RelayCommand : ICommand

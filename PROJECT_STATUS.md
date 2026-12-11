@@ -253,3 +253,36 @@ End-to-end (real devices, tone + green flash + loopback sniffer):
 
 Automated measurements strongly indicate the regressions are fixed, but audio quality
 has **not** been signed off by listening.
+
+## Floating Controls / Folder UX - 2026-12-12 (v1.0.2)
+
+### Changes
+- **Floating controls follow the non-recorded display.** Each take records the display
+  selected on Home; the floating window is placed at the top-right of a different
+  display. With two displays it is the other one; with more, the nearest non-recorded
+  display is used. If the window is already open on the captured display when Start is
+  pressed, it is moved to the other display.
+- Placement is done with native Win32 calls (`MonitorFromPoint`, `GetMonitorInfo`,
+  `GetWindowRect`, `SetWindowPos`) instead of WPF `Left/Top`, because the WPF DIP
+  coordinates and monitor bounds were in different DPI spaces on this mixed-DPI setup
+  and the window landed off-screen. Native calls keep window and monitor coordinates in
+  the same space.
+- **Auto-open folder after stop removed.** Stopping a recording no longer launches
+  Explorer. The `AutoOpenFolder` / `AutoOpenFolderAfterStop` settings were removed.
+- **New "Open Folder" button** on the Home ? Storage card opens the configured recording
+  folder in Explorer. It uses the same E:-drive output folder shown in the text box.
+
+### Automated verification (this machine)
+- Displays: Display 1 primary 1536x864 at (0,0); Display 2 1920x1080 at (1920,3).
+- Recording Display 1: floating window rect `(3497,16)-(3827,116)`, monitor 2. Correct.
+- Recording Display 2 (selected in the combo): floating window rect
+  `(1193,13)-(1523,113)`, monitor 1. Correct.
+- Stop on a completed take: no new Explorer folder window appeared (auto-open removed).
+- "Open Folder" button opened `E:\0 Social Eagle\Assignment\3 Day 3` (the configured
+  output folder) in Explorer.
+- Settings page no longer shows the auto-open checkbox.
+- `dotnet test` Release: 5/5 passed. Release build: 0 errors.
+
+### Still required (human)
+- [ ] Confirm on your own monitor arrangement that the floating window opens on the
+      display you expect and that the Open Folder button opens the intended folder.

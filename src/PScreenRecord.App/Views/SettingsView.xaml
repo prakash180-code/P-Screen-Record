@@ -23,7 +23,6 @@
 
                     <CheckBox Content="Start Minimized" IsChecked="{Binding StartMinimized}" FontSize="14" Margin="0,8,0,0"/>
                     <CheckBox Content="Floating Control Always on Top" IsChecked="{Binding FloatingAlwaysOnTop}" FontSize="14" Margin="0,8,0,0"/>
-                    <CheckBox Content="Auto-Open Recording Folder After Stop" IsChecked="{Binding AutoOpenFolder}" FontSize="14" Margin="0,8,0,0"/>
                 </StackPanel>
             </Border>
 

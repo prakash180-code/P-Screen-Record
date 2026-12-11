@@ -84,9 +84,11 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBox Grid.Column="0" Text="{Binding OutputFolder}" FontSize="13" IsReadOnly="True" Margin="0,0,8,0"/>
                         <Button Grid.Column="1" Content="Browse" Command="{Binding BrowseFolderCommand}" Width="80" Style="{StaticResource SecondaryButtonStyle}"/>
+                        <Button Grid.Column="2" Content="Open Folder" Command="{Binding OpenOutputFolderCommand}" Width="100" Margin="8,0,0,0" Style="{StaticResource SecondaryButtonStyle}"/>
                     </Grid>
                     <TextBlock Text="Default: E:\P-Screen Record\Recordings\YYYY" Foreground="#6B7280" FontSize="12" Margin="0,4,0,0"/>
                     <TextBlock Text="Filename: PSR_YYYYMMDD_HHMMSS.mp4 (duplicates get _001, _002, ...)" Foreground="#6B7280" FontSize="12" Margin="0,4,0,0"/>
